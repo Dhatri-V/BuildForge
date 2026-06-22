@@ -7,9 +7,9 @@ INSERT INTO users (id, email, password_hash) VALUES
 ON DUPLICATE KEY UPDATE email = VALUES(email);
 
 INSERT INTO profiles (user_id, name, email, tech_stack, interests, experience_level, availability, github_link, linkedin_link) VALUES
-(1, 'Anya Shah', 'anya@buildforge.dev', 'React, Flask, MySQL', 'Web, Open Source, AI', 'Intermediate', '10 hrs/week', 'https://github.com/anya', 'https://linkedin.com/in/anya'),
-(2, 'Rohan Mehta', 'rohan@buildforge.dev', 'Python, TensorFlow, FastAPI', 'AI, Data', 'Advanced', 'Weekends', 'https://github.com/rohan', 'https://linkedin.com/in/rohan'),
-(3, 'Maya Iyer', 'maya@buildforge.dev', 'React, Node, Design Systems', 'Web, Developer Tools', 'Intermediate', 'Flexible', 'https://github.com/maya', 'https://linkedin.com/in/maya')
+(1, 'Anya Shah', 'anya@buildforge.dev', 'React, Flask, MySQL', 'Web, Open Source, AI', 'Intermediate', 'Weekdays', '', ''),
+(2, 'Rohan Mehta', 'rohan@buildforge.dev', 'Python, TensorFlow, FastAPI', 'AI, Data', 'Advanced', 'Weekends', '', ''),
+(3, 'Maya Iyer', 'maya@buildforge.dev', 'React, Node, Design Systems', 'Web, Developer Tools', 'Intermediate', 'Flexible', '', '')
 ON DUPLICATE KEY UPDATE name = VALUES(name), tech_stack = VALUES(tech_stack), interests = VALUES(interests);
 
 INSERT INTO skills (id, name) VALUES
@@ -37,6 +37,9 @@ INSERT INTO applications (project_id, applicant_id, status, message) VALUES
 (1, 3, 'Pending', 'I can own the interface and component system.'),
 (2, 1, 'Accepted', 'I can build the React dashboard and Flask endpoints.')
 ON DUPLICATE KEY UPDATE status = VALUES(status), message = VALUES(message);
+
+INSERT IGNORE INTO project_members (project_id, user_id, role) VALUES
+(2, 1, 'React developer');
 
 INSERT INTO open_source_opportunities (id, repository_name, issue_title, tech_stack, difficulty, good_first_issue, link) VALUES
 (1, 'react-hook-form/react-hook-form', 'Improve examples for form validation states', 'React, TypeScript', 'Beginner', TRUE, 'https://github.com/react-hook-form/react-hook-form/issues'),

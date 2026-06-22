@@ -26,8 +26,8 @@ def seed():
             user.profile.interests = interests
             user.profile.experience_level = level
             user.profile.availability = availability
-            user.profile.github_link = f"https://github.com/{name.split()[0].lower()}"
-            user.profile.linkedin_link = f"https://linkedin.com/in/{name.split()[0].lower()}"
+            user.profile.github_link = ""
+            user.profile.linkedin_link = ""
             user.skills = get_or_create_skills(skills)
             user_map[email] = user
 
@@ -56,9 +56,9 @@ def seed():
             project.deadline = deadline
             project.project_type = project_type
             project.location_mode = location_mode
-            project.github_link = f"https://github.com/buildforge/{title.lower().replace(' ', '-')}"
-            project.demo_link = "https://example.com/demo"
-            project.meeting_link = "https://meet.example.com/buildforge"
+            project.github_link = ""
+            project.demo_link = ""
+            project.meeting_link = ""
             project.notes = "Keep scope small, review applicants weekly, and update task status after each milestone."
             project.required_skills = get_or_create_skills(skills)
             project_map[title] = project
@@ -84,14 +84,14 @@ def seed():
             opportunity.link = link
 
         db.session.flush()
-        if not Application.query.filter_by(project_id=project_map["Campus Carbon Tracker"].id, applicant_id=user_map["maya@buildforge.dev"].id).first():
-            db.session.add(Application(project=project_map["Campus Carbon Tracker"], applicant=user_map["maya@buildforge.dev"], message="I can own the interface and component system."))
+        application = Application.query.filter_by(project_id=project_map["Campus Carbon Tracker"].id, applicant_id=user_map["maya@buildforge.dev"].id).first()
+        if not application:
+            application = Application(project=project_map["Campus Carbon Tracker"], applicant=user_map["maya@buildforge.dev"], message="I can own the interface and component system.")
+            db.session.add(application)
+        application.status = "Accepted"
         db.session.flush()
         member_pairs = [
-            ("Campus Carbon Tracker", "anya@buildforge.dev", "Owner"),
             ("Campus Carbon Tracker", "maya@buildforge.dev", "Frontend engineer"),
-            ("Study Buddy Recommender", "rohan@buildforge.dev", "Owner"),
-            ("Open Source Issue Navigator", "maya@buildforge.dev", "Owner"),
         ]
         for title, email, role in member_pairs:
             project = project_map[title]

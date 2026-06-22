@@ -1,14 +1,14 @@
 # BuildForge
 
-BuildForge is a React + Flask + MySQL MVP that helps students find project teammates and personalized open-source opportunities.
+BuildForge is a React + Flask application that helps students find project teammates and personalized open-source opportunities. SQLite is the zero-configuration default; MySQL remains supported through `DATABASE_URL`.
 
-It now includes project collaboration workspaces, owner applicant review, accepted project members, task boards, notifications, saved open-source opportunities, and a simple portfolio builder while keeping the same MySQL-backed auth/profile/project/apply flow.
+It includes project collaboration workspaces, owner applicant review, accepted project members, task boards, notifications, saved open-source opportunities, and a simple portfolio builder.
 
 ## Stack
 
 - Frontend: React + Vite
-- Backend: Flask + Flask-SQLAlchemy + PyMySQL
-- Database: MySQL
+- Backend: Flask + Flask-SQLAlchemy
+- Database: SQLite by default, or MySQL through PyMySQL
 - Recommendations: simple skill, interest, and availability scoring
 
 ## Project Structure
@@ -34,33 +34,37 @@ BuildForge/
   README.md
 ```
 
-## 1. Start MySQL
+## Quick Start
 
-macOS Homebrew:
-
-```bash
-brew services start mysql
-```
-
-Manual MySQL server:
+Create and seed the backend:
 
 ```bash
-mysql.server start
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python seed.py
+python app.py
 ```
 
-Confirm login works with your root password:
+In a second terminal, start the frontend:
 
 ```bash
-mysql -u root -p
+cd frontend
+npm install
+npm run dev
 ```
 
-Use password:
+Open `http://127.0.0.1:5173`. Demo accounts such as `anya@buildforge.dev` use:
 
 ```text
-password
+password123
 ```
 
-## 2. Create Database
+## Optional MySQL Setup
+
+### Create the MySQL database
 
 From the repository root:
 
@@ -83,12 +87,12 @@ password123
 
 ## Data Flow
 
-BuildForge project data comes from MySQL. The frontend should not generate marketplace projects.
+BuildForge project data comes from the configured SQL database. The frontend does not generate marketplace projects.
 
 1. `python seed.py` creates sample users, profiles, skills, projects, applications, and open-source opportunities.
-2. Flask-SQLAlchemy writes that data into MySQL tables.
+2. Flask-SQLAlchemy writes that data into SQLite or MySQL tables.
 3. React calls Flask API routes such as `/api/projects`, `/api/projects/<id>`, and `/api/dashboard`.
-4. Flask reads MySQL, calculates recommendation scores, and returns JSON.
+4. Flask reads the database, calculates recommendation scores, and returns JSON.
 5. React renders cards, project details, application status, and recommendation lists from that JSON.
 
 Main tables:
@@ -112,7 +116,7 @@ BuildForge uses [backend/ml_recommender.py](backend/ml_recommender.py) for simpl
 
 - It builds a text profile from user skills, interests, tech stack, and experience level.
 - It builds text records for projects and open-source opportunities.
-- It uses TF-IDF vectorization and cosine similarity from scikit-learn.
+- It uses a lightweight TF-IDF vectorizer and cosine similarity scorer implemented in Python.
 - API responses include `match_score` as a percentage and `why_it_matches` as a short reason.
 - If scikit-learn is unavailable or there is not enough text, the backend falls back to skill/domain matching.
 
@@ -131,7 +135,7 @@ BuildForge uses [backend/ml_recommender.py](backend/ml_recommender.py) for simpl
 - Project owners review applicants from Dashboard → Created projects. They can Accept or Reject each applicant.
 - Applicants see their updated application status in Dashboard → Your applications.
 
-## 3. Install Backend Dependencies
+## Install Backend Dependencies
 
 ```bash
 cd backend
@@ -141,17 +145,16 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Ensure `backend/.env` contains:
+SQLite requires no `.env`. To use MySQL, set:
 
 ```text
 DATABASE_URL=mysql+pymysql://root:password@localhost:3306/buildforge
-MYSQL_UNIX_SOCKET=/tmp/mysql.sock
 FRONTEND_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
 If your MySQL has TCP enabled on port `3306`, `MYSQL_UNIX_SOCKET` can be removed. Homebrew MySQL on this machine is currently running with `skip_networking=ON`, so Flask uses `/tmp/mysql.sock`.
 
-## 4. Create Tables With Flask
+## Create Tables With Flask
 
 Run this after the `buildforge` database exists:
 
@@ -163,7 +166,7 @@ python seed.py
 python app.py
 ```
 
-## 5. Start Backend
+## Start Backend
 
 ```bash
 cd backend
@@ -178,15 +181,15 @@ curl http://127.0.0.1:5000/
 curl http://127.0.0.1:5000/api/health
 ```
 
-Admin panel:
+Optional admin panel:
 
 ```text
 http://127.0.0.1:5000/admin
 ```
 
-The admin panel uses Flask-Admin and currently has no authentication. It can view and manage `users`, `profiles`, `projects`, `applications`, and `open_source_opportunities`.
+Set `ADMIN_ENABLED=true` to register the Flask-Admin panel. It is disabled by default and should not be exposed publicly without an authentication layer.
 
-## 6. Start Frontend
+## Start Frontend
 
 In a new terminal:
 
