@@ -613,9 +613,9 @@ function ProjectDetailsModal({ projectId, onClose, onApplied }) {
               <Panel title="Project workspace">
                 <div className="workspace-line"><strong>Progress</strong><span>{project.progress}%</span></div>
                 <div className="progress-track"><div style={{ width: `${project.progress}%` }} /></div>
-                <div className="workspace-line"><strong>GitHub</strong><a href={project.github_link || "#"} target="_blank">{project.github_link || "Not added"}</a></div>
-                <div className="workspace-line"><strong>Demo</strong><a href={project.demo_link || "#"} target="_blank">{project.demo_link || "Not added"}</a></div>
-                <div className="workspace-line"><strong>Meeting</strong><a href={project.meeting_link || "#"} target="_blank">{project.meeting_link || "Not added"}</a></div>
+                <WorkspaceLink label="GitHub" href={project.github_link} />
+                <WorkspaceLink label="Demo" href={project.demo_link} />
+                <WorkspaceLink label="Meeting" href={project.meeting_link} />
                 <p className="modal-description">{project.notes || "No notes yet."}</p>
               </Panel>
               <Panel title="Team members">
@@ -658,6 +658,15 @@ function getProjectActionLabel(project) {
   if (project.application_status) return project.application_status;
   if (project.status !== "Recruiting") return project.status;
   return "Apply to join";
+}
+
+function WorkspaceLink({ label, href }) {
+  return (
+    <div className="workspace-line">
+      <strong>{label}</strong>
+      {href ? <a href={href} target="_blank" rel="noreferrer">Open link</a> : <span>Not added</span>}
+    </div>
+  );
 }
 
 function OwnerProject({ project }) {

@@ -1,6 +1,7 @@
 import os
+import secrets
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -10,7 +11,7 @@ from flask_admin.contrib.sqla import ModelView
 from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.exceptions import HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import func, inspect, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import text
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -21,6 +22,12 @@ load_dotenv()
 
 db = SQLAlchemy()
 PASSWORD_HASH_METHOD = "pbkdf2:sha256"
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
 CANONICAL_SKILLS = {
     "python": "Python",
     "sql": "SQL",
@@ -49,16 +56,19 @@ DOMAIN_ALIASES = {
 }
 
 
-def create_app():
+def create_app(config=None):
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret")
+    default_database = f"sqlite:///{os.path.join(os.path.dirname(__file__), 'buildforge.db')}"
+    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
-        "DATABASE_URL", "mysql+pymysql://root:password@localhost:3306/buildforge"
+        "DATABASE_URL", default_database
     )
-    mysql_socket = os.getenv("MYSQL_UNIX_SOCKET", "").strip()
-    if mysql_socket:
-        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"unix_socket": mysql_socket}}
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    if config:
+        app.config.update(config)
+    mysql_socket = os.getenv("MYSQL_UNIX_SOCKET", "").strip()
+    if mysql_socket and app.config["SQLALCHEMY_DATABASE_URI"].startswith("mysql"):
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"unix_socket": mysql_socket}}
     app.config["SESSION_COOKIE_SAMESITE"] = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     allowed_origins = [
@@ -75,7 +85,8 @@ def create_app():
     )
     db.init_app(app)
 
-    register_admin(app)
+    if os.getenv("ADMIN_ENABLED", "false").lower() == "true":
+        register_admin(app)
     register_schema_guard(app)
     register_routes(app)
     register_error_handlers(app)
@@ -87,7 +98,7 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     profile = db.relationship("Profile", back_populates="user", uselist=False, cascade="all, delete-orphan")
     skills = db.relationship("Skill", secondary="user_skills", back_populates="users")
 
@@ -145,7 +156,7 @@ class Project(db.Model):
     demo_link = db.Column(db.String(255))
     meeting_link = db.Column(db.String(255))
     notes = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     owner = db.relationship("User")
     required_skills = db.relationship("Skill", secondary="project_required_skills", back_populates="projects")
     applications = db.relationship("Application", back_populates="project", cascade="all, delete-orphan")
@@ -162,7 +173,7 @@ class Application(db.Model):
     message = db.Column(db.Text)
     role_applied_for = db.Column(db.String(160))
     relevant_link = db.Column(db.String(255))
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     project = db.relationship("Project", back_populates="applications")
     applicant = db.relationship("User")
     __table_args__ = (db.UniqueConstraint("project_id", "applicant_id", name="uq_project_applicant"),)
@@ -183,7 +194,7 @@ class SavedOpportunity(db.Model):
     __tablename__ = "saved_opportunities"
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
     opportunity_id = db.Column(db.Integer, db.ForeignKey("open_source_opportunities.id"), primary_key=True)
-    saved_at = db.Column(db.DateTime, default=datetime.utcnow)
+    saved_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     status = db.Column(db.String(30), default="Saved")
 
 
@@ -193,7 +204,7 @@ class ProjectMember(db.Model):
     project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     role = db.Column(db.String(160))
-    joined_at = db.Column(db.DateTime, default=datetime.utcnow)
+    joined_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     project = db.relationship("Project", back_populates="members")
     user = db.relationship("User")
     __table_args__ = (db.UniqueConstraint("project_id", "user_id", name="uq_project_member"),)
@@ -217,7 +228,7 @@ class Notification(db.Model):
     message = db.Column(db.String(255), nullable=False)
     notification_type = db.Column(db.String(80), nullable=False)
     is_read = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     user = db.relationship("User")
 
 
@@ -269,7 +280,7 @@ class NotificationAdmin(SearchableModelView):
 
 
 def register_admin(app):
-    admin = Admin(app, name="BuildForge Admin", template_mode="bootstrap4", url="/admin")
+    admin = Admin(app, name="BuildForge Admin", url="/admin")
     admin.add_view(UserAdmin(User, db.session, category="Core"))
     admin.add_view(ProfileAdmin(Profile, db.session, category="Core"))
     admin.add_view(ProjectAdmin(Project, db.session, category="Projects"))
@@ -312,7 +323,7 @@ def get_or_create_skills(skill_names):
 
 def current_user():
     user_id = session.get("user_id")
-    return User.query.get(user_id) if user_id else None
+    return db.session.get(User, user_id) if user_id else None
 
 
 def login_required(fn):
@@ -597,20 +608,10 @@ def ensure_schema_columns():
         ("applications", "relevant_link", "ALTER TABLE applications ADD COLUMN relevant_link VARCHAR(255)"),
         ("saved_opportunities", "status", "ALTER TABLE saved_opportunities ADD COLUMN status VARCHAR(30) DEFAULT 'Saved'"),
     ]
+    inspector = inspect(db.engine)
     for table_name, column_name, statement in checks:
-        exists = db.session.execute(
-            text(
-                """
-                SELECT COUNT(*)
-                FROM information_schema.columns
-                WHERE table_schema = DATABASE()
-                  AND table_name = :table_name
-                  AND column_name = :column_name
-                """
-            ),
-            {"table_name": table_name, "column_name": column_name},
-        ).scalar()
-        if not exists:
+        columns = {column["name"] for column in inspector.get_columns(table_name)}
+        if column_name not in columns:
             db.session.execute(text(statement))
     db.session.commit()
 
@@ -671,10 +672,17 @@ def register_routes(app):
     def update_profile():
         user = current_user()
         data = request.get_json() or {}
-        print("PROFILE SAVE REQUEST:", data, flush=True)
         profile = user.profile or Profile(user=user, email=user.email, name=user.email.split("@")[0])
-        profile.name = data.get("name", profile.name)
-        profile.email = data.get("email", profile.email)
+        name = data.get("name", profile.name).strip()
+        email = data.get("email", user.email).strip().lower()
+        if not name or not email or "@" not in email:
+            return jsonify({"error": "A valid name and email are required"}), 400
+        existing_user = User.query.filter(func.lower(User.email) == email, User.id != user.id).first()
+        if existing_user:
+            return jsonify({"error": "Email already registered"}), 409
+        user.email = email
+        profile.name = name
+        profile.email = email
         profile.tech_stack = data.get("tech_stack", profile.tech_stack)
         profile.interests = data.get("interests", profile.interests)
         profile.experience_level = data.get("experience_level", profile.experience_level)
@@ -712,14 +720,13 @@ def register_routes(app):
     @app.get("/api/projects/<int:project_id>")
     @login_required
     def get_project(project_id):
-        project = Project.query.get_or_404(project_id)
+        project = db.get_or_404(Project, project_id)
         return jsonify(serialize_project(project, current_user()))
 
     @app.post("/api/projects")
     @login_required
     def create_project():
         data = request.get_json() or {}
-        print("PROJECT CREATE REQUEST:", data, flush=True)
         required = ["title", "description", "domain", "required_roles", "duration", "difficulty"]
         missing_fields = [field for field in required if not data.get(field)]
         if missing_fields:
@@ -750,14 +757,15 @@ def register_routes(app):
     @login_required
     def apply_to_project(project_id):
         user = current_user()
-        project = Project.query.get_or_404(project_id)
+        project = db.get_or_404(Project, project_id)
         if project.owner_id == user.id:
             return jsonify({"error": "Owners cannot apply to their own project"}), 400
+        if project.status != "Recruiting":
+            return jsonify({"error": "This project is not accepting applications"}), 409
         existing = Application.query.filter_by(project_id=project.id, applicant_id=user.id).first()
         if existing:
             return jsonify(serialize_application(existing))
         data = request.get_json() or {}
-        print("APPLICATION REQUEST:", data, flush=True)
         application = Application(
             project_id=project.id,
             applicant_id=user.id,
@@ -773,7 +781,7 @@ def register_routes(app):
     @app.get("/api/projects/<int:project_id>/applicants")
     @login_required
     def view_applicants(project_id):
-        project = Project.query.get_or_404(project_id)
+        project = db.get_or_404(Project, project_id)
         if project.owner_id != current_user().id:
             return jsonify({"error": "Only the project owner can view applicants"}), 403
         return jsonify([serialize_application(item) for item in project.applications])
@@ -781,12 +789,13 @@ def register_routes(app):
     @app.put("/api/applications/<int:application_id>")
     @login_required
     def update_application(application_id):
-        application = Application.query.get_or_404(application_id)
+        application = db.get_or_404(Application, application_id)
         if application.project.owner_id != current_user().id:
             return jsonify({"error": "Only the project owner can update applications"}), 403
         status = (request.get_json() or {}).get("status")
         if status not in {"Accepted", "Rejected", "Pending"}:
             return jsonify({"error": "Invalid status"}), 400
+        previous_status = application.status
         application.status = status
         if status == "Accepted":
             member = ProjectMember.query.filter_by(project_id=application.project_id, user_id=application.applicant_id).first()
@@ -798,10 +807,19 @@ def register_routes(app):
                         role=application.role_applied_for or "Member",
                     )
                 )
-            create_notification(application.applicant_id, f"Your application to {application.project.title} was accepted.", "application_accepted")
-            create_notification(application.project.owner_id, f"{application.applicant.profile.name if application.applicant.profile else application.applicant.email} joined {application.project.title}.", "member_joined")
+            if previous_status != "Accepted":
+                create_notification(application.applicant_id, f"Your application to {application.project.title} was accepted.", "application_accepted")
+                create_notification(application.project.owner_id, f"{application.applicant.profile.name if application.applicant.profile else application.applicant.email} joined {application.project.title}.", "member_joined")
         elif status == "Rejected":
-            create_notification(application.applicant_id, f"Your application to {application.project.title} was rejected.", "application_rejected")
+            ProjectMember.query.filter_by(
+                project_id=application.project_id, user_id=application.applicant_id
+            ).delete()
+            if previous_status != "Rejected":
+                create_notification(application.applicant_id, f"Your application to {application.project.title} was rejected.", "application_rejected")
+        elif status == "Pending":
+            ProjectMember.query.filter_by(
+                project_id=application.project_id, user_id=application.applicant_id
+            ).delete()
         db.session.commit()
         return jsonify(serialize_application(application))
 
@@ -814,7 +832,7 @@ def register_routes(app):
     @app.post("/api/opportunities/<int:opportunity_id>/save")
     @login_required
     def save_opportunity(opportunity_id):
-        OpenSourceOpportunity.query.get_or_404(opportunity_id)
+        db.get_or_404(OpenSourceOpportunity, opportunity_id)
         user = current_user()
         saved = SavedOpportunity.query.filter_by(user_id=user.id, opportunity_id=opportunity_id).first()
         if not saved:
